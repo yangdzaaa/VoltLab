@@ -240,12 +240,12 @@ vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),ctx)
 const refresh=()=>vm.runInContext('refreshSampleEntry()',ctx)
 const ready={supported:true,configured:true}
 function verifyHidden(){
-  for (const id of ['sampleConnection','runPlanSample','sampleQueue']) assert.equal(get(id).hidden,true,id)
+  for (const id of ['runPlanSample','sampleQueue']) assert.equal(get(id).hidden,true,id)
   assert.equal(get('samplePlanStatus').textContent,'')
 }
 ;(async()=>{
   const main=refresh();resolve(ready);await main
-  assert.equal(get('sampleConnection').hidden,false)
+  assert(!controls.sampleConnection, 'No method-local wiring button')
   assert.equal(get('runPlanSample').disabled,false)
   assert.equal(get('sampleQueue').disabled,false)
   for(const finish of [()=>resolve(ready),()=>reject(Error('late'))]){

@@ -93,6 +93,7 @@ header button svg {
   margin-right: 6px;
 }
 header #ports {
+  white-space: nowrap;
   color: #d0dce2;
   font-size: 12px;
   padding: 0 4px;
@@ -843,7 +844,7 @@ footer {
     --pad: 12px;
   }
   header button svg,
-  #ports span,
+  #ports span:first-of-type,
   #strip strong,
   #strip .divider {
     display: none;
@@ -946,9 +947,15 @@ footer {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-#notes .harmonics th:first-child { width: 17%; }
-#notes .harmonics th:nth-child(2) { width: 22%; }
-#notes .harmonics th:nth-child(3) { width: 30%; }
+#notes .harmonics th:first-child {
+  width: 17%;
+}
+#notes .harmonics th:nth-child(2) {
+  width: 22%;
+}
+#notes .harmonics th:nth-child(3) {
+  width: 30%;
+}
 
 /* English labels need room at the default WebView2 client width. */
 @media (max-width: 1360px) {
@@ -1029,7 +1036,7 @@ body:has(#languagePreview:not([hidden])) #options #modes .deskIcon {
   transform: translateY(-1px) rotate(45deg);
   margin-inline: 4px 9px;
 }
-#sequenceHeading[aria-expanded=true]::before {
+#sequenceHeading[aria-expanded='true']::before {
   transform: translateY(2px) rotate(225deg);
 }
 #lower .bar {
@@ -1145,7 +1152,7 @@ body:has(#sampleQueue:not([hidden]):enabled):has(#sequenceRows:not([hidden])) #r
 #middle #sequenceHeading::before {
   transform: translateY(1px) rotate(-135deg);
 }
-#middle #sequenceHeading[aria-expanded=true]::before {
+#middle #sequenceHeading[aria-expanded='true']::before {
   transform: translateY(-2px) rotate(45deg);
 }
 #transport:has(#finish.stopUSB) {
@@ -1212,6 +1219,44 @@ body:has(#sampleQueue:not([hidden]):enabled):has(#sequenceRows:not([hidden])) #r
     width: 78px;
   }
 }
-#ports span::after {
-  content: " · ";
+#ports span:first-of-type::after {
+  content: ' · ';
+}
+#ports #connectionLabel {
+  font-weight: 500;
+}
+header #ports[data-state='ready'] em {
+  background: #4de3a8;
+}
+header #ports[data-state='waiting'] em {
+  background: #ffca6c;
+}
+header #ports[data-state='locked'] em {
+  background: #ff947d;
+}
+#showWave {
+  white-space: nowrap;
+}
+body:not(.planView) #showWave,
+body.blankWave.planView:not(.isReading) #plot:not([src]),
+body.blankWave.planView #viewTools,
+body.blankWave.planView #detail,
+body.blankWave.planView #focus {
+  display: none;
+}
+#body .instrumentStatus {
+  display: grid;
+  gap: 12px;
+  padding: 3px 0;
+}
+#body .instrumentStatus p {
+  margin: 0;
+}
+#body .instrumentStatus .primary {
+  width: 100%;
+}
+#body .instrumentStatus .instrumentActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }

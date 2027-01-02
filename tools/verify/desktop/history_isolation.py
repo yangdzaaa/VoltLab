@@ -27,7 +27,7 @@ from voltlab.workflow import sessions
 def exercise(host, active, source, initial_bytes, stage_file, release):
     evaluate, until, click = controls(active._window)
     loaded = "$('plot').naturalWidth > 0 && !$('plot').classList.contains('pending')"
-    until(loaded + " && view==='wave'", "实验设计")
+    until("view==='wave' && $('field_sens') && !$('plot').hasAttribute('src')", "空白实验设计")
     # The application no longer invents a reference at first launch. These
     # conditions belong only to this synthetic OCPT fixture.
     evaluate(
@@ -110,7 +110,7 @@ def exercise(host, active, source, initial_bytes, stage_file, release):
     press("#wave")
     wait(
         "view==='wave' && $('enqueue').offsetWidth>0 && "
-        "['ports','sampleConnection','samplePlanStatus','runPlanSample','sampleQueue']"
+        "['ports','samplePlanStatus','runPlanSample','sampleQueue']"
         ".every(id=>!$(id).offsetWidth)",
         "历史窗口仍可编排方案，不出现设备入口",
     )

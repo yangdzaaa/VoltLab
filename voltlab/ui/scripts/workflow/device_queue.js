@@ -131,11 +131,62 @@ const deviceQueue = (() => {
     dialog(sample?t('确认测量序列','Confirm sequence'):t('核对冻结的台架序列','Review frozen bench sequence'),[el('strong',g.port+' · '+wiring(first.scope)),...limits,...details,a,...(timedRow?[timedRow]:[]),...(chargeRow?[chargeRow]:[]),...(potentialRow?[potentialRow]:[]),...(z?[z]:[]),go])
   }
   async function abort(idle=false){
-    const a=run;if(!a)return
+    const a=run;if(!a||a.stopping)return
+    a.stopping=true
     a.cleanup?.();a.cleanup=null
-    try{if(!idle&&!a.record)a.record=(await api('deviceQueueCurrent',auth(a))).record
-        if(a.record){const info=await api('end',{record:a.record});signalInput.finish(info)}
-        await api('deviceQueueStop',{...auth(a),record:a.record})}finally{run=null;status(t('已停止推进；请核实序列历史及仪器状态。','No more steps; check sequence history and actual device state.'))}
+    let info,stopped
+    try{
+      if(!idle&&!a.record)a.record=(await api('deviceQueueCurrent',auth(a))).record
+      if(a.record)info=await api('end',{record:a.record})
+      stopped=await api('deviceQueueStop',{...auth(a),record:a.record})
+    }finally{
+      if(run===a)run=null
+      status(t('已停止推进；请核实序列历史及仪器状态。','No more steps; check sequence history and actual device state.'))
+    }
+    if(info)signalInput.finish(info)
+    const problem=info?.error||info?.capture?.issue||stopped?.error
+    if(problem)issue(Error(problem))
+  }
+
+  // A start can already own a record before its WebView response arrives.
+  // Keep Stop and dismissal live until the active stream or next wait takes over.
+  function starting(a,previousStop){
+    const modal=$('box'), note=el('p',t('正在启动测量…','Starting measurement…'))
+    const stop=previousStop||btn(t('停止启动','Stop starting'),cancel)
+    const visible=()=>modal.open&&note.isConnected
+    const active=()=>run===a&&a.starting===pending
+    function clear(){
+      observer.disconnect()
+      modal.removeEventListener('close',dismiss)
+      if(a.starting===pending)a.starting=null
+    }
+    async function stopRecord(record){
+      if(!active())return
+      clear()
+      a.record=record??null
+      try{await abort(true)}finally{if(visible())modal.close()}
+    }
+    async function cancel(){
+      if(!active()||pending.cancelled)return
+      pending.cancelled=true
+      stop.disabled=true
+      note.textContent=t('正在停止序列，请等待退出确认。','Stopping the sequence. Wait for exit confirmation.')
+      let current
+      try{current=await api('deviceQueueCurrent',auth(a))}
+      catch(e){if(active())issue(e);return}
+      // A null result may predate dispatch. The launch response will settle it.
+      if(current.record)await stopRecord(current.record)
+    }
+    function dismiss(){if(!visible())guard(cancel)}
+    const pending={stop,cancel,visible,clear,stopRecord,cancelled:false}
+    a.starting=pending
+    dialog(t('准备测量','Preparing measurement'),[
+      el('strong',(a.index+1)+' / '+a.steps.length+' · '+a.steps[a.index].plan.row.name),note,stop,
+    ])
+    const observer=new MutationObserver(dismiss)
+    observer.observe(modal,{attributes:true,attributeFilter:['open'],childList:true,subtree:true})
+    modal.addEventListener('close',dismiss)
+    return pending
   }
   function countdown(a,initial){
     const modal=$('box'), label=el('strong','')
@@ -166,7 +217,7 @@ const deviceQueue = (() => {
         if(!active())return dismiss()
         if(c?.remainingMs===0&&c.token){
           clear()
-          return await advance({delayAck:c.token})
+          return await advance({delayAck:c.token},stop)
         }
         if(!c?.remainingMs)throw Error(t('倒计时确认已失效','Countdown authorization expired'))
         show(c)
@@ -177,6 +228,7 @@ const deviceQueue = (() => {
       }
     }
     const stop=btn(t('停止序列','Stop sequence'),async()=>{
+      if(a.starting?.stop===stop)return a.starting.cancel()
       if(closed)return
       await cancel()
       modal.close()
@@ -191,20 +243,28 @@ const deviceQueue = (() => {
     a.cleanup=clear
     show(initial)
   }
-  async function advance(ack=null){
-    const a=run;if(!a)return
+  async function advance(ack=null,previousStop=null){
+    const a=run;if(!a||a.starting||a.stopping)return
+    let pending
     try{
-      const last={files,view,...payload()},r=await api('deviceQueueAdvance',{...auth(a),...(ack||{})})
-      if(a!==run)return
+      const last={files,view,...payload()}
+      pending=starting(a,previousStop)
+      const r=await api('deviceQueueAdvance',{...auth(a),...(ack||{})})
+      if(a!==run||a.starting!==pending)return
+      if(pending.cancelled||!pending.visible())return await pending.stopRecord(r.record)
+      pending.clear()
       if(r.countdown){
         countdown(a,r.countdown)
       }else if(r.waiting){
         const modal=$('box'),w=r.waiting,[confirm,checkbox]=check(t('已在现场确认本项接线、端口和等待说明。','I checked this fixture, port and wait instruction on site.'))
         let used=false
         function clear(){used=true;a.cleanup?.();a.cleanup=null}
-        const go=btn(t('确认接线并继续','Confirm wiring and continue'),async()=>{if(used||run!==a||!modal.open||!confirm.checked)return;clear();await advance({waitAck:{index:w.index,token:w.token},port:r.port,scope:r.scope,confirmed:true})})
+        const go=btn(t('确认接线并继续','Confirm wiring and continue'),async()=>{if(used||run!==a||!modal.open||!confirm.checked)return;clear();await advance({waitAck:{index:w.index,token:w.token},port:r.port,scope:r.scope,confirmed:true},no)})
         go.disabled=true;confirm.onchange=()=>{go.disabled=!confirm.checked}
-        const no=btn(t('停止序列','Stop sequence'),async()=>{if(!used){clear();await abort();modal.close()}})
+        const no=btn(t('停止序列','Stop sequence'),async()=>{
+          if(a.starting?.stop===no)return a.starting.cancel()
+          if(!used){clear();await abort();modal.close()}
+        })
         dialog(t('等待确认','Waiting for confirmation'),[el('strong',t('下一项 ','Next ')+(w.index+1)+' / '+a.steps.length+' · '+a.steps[w.index].plan.row.name+' · '+r.port),el('p',w.instruction),checkbox,go,no])
         const dismiss=()=>{if(!used&&!modal.open&&a===run){clear();guard(abort)}}
         const observer=new MutationObserver(dismiss);observer.observe(modal,{attributes:true,attributeFilter:['open']});modal.addEventListener('close',dismiss);a.cleanup=()=>{observer.disconnect();modal.removeEventListener('close',dismiss)}
@@ -212,10 +272,18 @@ const deviceQueue = (() => {
         a.record=r.record;await signalInput.present(r,last,true)
         text('finish',t('停止整个序列','Stop entire sequence'));status((a.sample?t('样品测量 · ','Sample measurement · '):t('台架采集 · ','Bench acquisition · '))+(a.index+1)+' / '+a.steps.length)
       }
-    }catch(e){try{await abort()}catch(_){run=null}issue(e)}
+    }catch(e){
+      pending?.clear()
+      if(pending?.visible())$('box').close()
+      if(run===a){
+        try{await abort()}
+        catch(stopError){issue(Error(e.message+' · '+stopError.message));return}
+      }
+      issue(e)
+    }
   }
   async function finish(info,stop=false){
-    const a=run;if(!a)return
+    const a=run;if(!a||a.starting||a.stopping)return
     try{
       signalInput.finish(info)
       const p={...auth(a),record:a.record}

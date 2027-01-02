@@ -28,6 +28,7 @@ class Node {
   set selectedIndex(i) {this.value=this.options[i].value}
   all() {return [this,...this.children.flatMap(n=>n.all())]}
   get content() {return this.all().map(n=>n.textContent).join('\n')}
+  close(){this.open=false}
   showModal(){this.open=true}
 }
 const nodes = new Map()
@@ -43,6 +44,7 @@ const ctx=vm.createContext({
   payload:()=>({}),paper:()=>({}), signalInput:{present:async reply=>{presented=reply}},
   window:{pywebview:{api:{call:async (cmd,p)=>{
     calls.push([cmd,p])
+    if(cmd==='sampleConnection')return {ok:true,value:false}
     if(cmd==='ports')return {ok:true,value:['synthetic ports',[]]}
     if(cmd==='resistorIdleRecovery')return {ok:true,value:false}
     if(cmd==='instrumentSampleStatus')return {ok:true,value:{supported:p.method!=='unknown',configured:scopes.includes('sample')}}
@@ -69,19 +71,19 @@ const normalized=x=>JSON.parse(JSON.stringify(x))
   assert.match(clock,/输入间隔 1 s × 2，实际采样间隔 2 s/)
   assert.match(clock,/ · 2 s · 实测电位 100000 点/)
   await run('refreshSampleEntry()')
-  assert.equal(byId('runPlanSample').hidden,true)
-  assert.match(byId('samplePlanStatus').textContent,/接线与保护.*USB/)
-  assert.equal(byId('sampleConnection').hidden,false)
+  assert.equal(byId('runPlanSample').hidden,false)
+  assert.match(byId('samplePlanStatus').textContent,/首次测量.*USB/)
+  assert.doesNotMatch(html,/id="sampleConnection"/)
   assert.deepEqual(calls.map(x=>x[0]),['instrumentSampleStatus'])
   const preview = run("planAcquisitionInfo({samplePlan:{matches:true,points:12},routes:[],method:'i-t',fieldCount:4})")
   assert.equal(preview,null, 'A valid sample has no diagnostic or approval notice')
   const rejected = run("planAcquisitionInfo({samplePlan:{matches:false,reason:'不支持静置'},routes:[],method:'CV',fieldCount:4})")
   assert.match(rejected.content,/不支持静置/)
   await run("tech='unknown'; refreshSampleEntry()")
-  assert.equal(byId('sampleConnection').hidden,true)
+  assert.equal(byId('runPlanSample').hidden,true)
   assert.match(byId('samplePlanStatus').textContent,/不支持此方法/)
   await run("tech='cv'; refreshSampleEntry()")
-  assert.equal(byId('sampleConnection').hidden,false)
+  assert.equal(byId('runPlanSample').disabled,false)
   assert.match(byId('samplePlanStatus').textContent,/USB/)
   run("tech='it'")
   scopes=[...fixture,'sample']; english=true
@@ -132,7 +134,8 @@ const normalized=x=>JSON.parse(JSON.stringify(x))
   await new Promise(r=>setImmediate(r))
   assert.equal(presented.record,'synthetic')
   scopes=fixture
-  await assert.rejects(run('plannedSampleDialog()'),/Choose USB and limits/)
+  await run('plannedSampleDialog()')
+  assert.deepEqual(normalized(calls.at(-1)),['sampleConnection',{}])
   assert.equal(calls.filter(x=>x[0]==='instrumentPlanReview').length,2)
   assert.ok(!calls.some(x=>x[0]==='resistorIdleRecovery'))
   const beforePorts=calls.length

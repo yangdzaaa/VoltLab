@@ -76,7 +76,7 @@ def check_window(api):
     if work.pending or api._device_action or work.sequence_slot is not None:
         raise ValueError("请等待当前采集结束")
     if work.sample_binding is not None and work.sample_binding is not work.session_binding:
-        raise ValueError("此窗口已绑定预登记设备，保留原设置。")
+        raise ValueError("当前窗口使用专用测试配置。请从正常入口打开测量窗口。")
     return work
 
 
@@ -227,6 +227,10 @@ def dialog(owner, devices, previous):
     window.BackColor = Color.White
     window.ForeColor = Color.FromArgb(28, 46, 61)
     window.AutoScaleMode = ui.AutoScaleMode.Dpi
+    window.AutoScroll = True
+    window.AutoScrollMinSize = window.ClientSize
+    area = ui.Screen.FromControl(window).WorkingArea
+    window.MaximumSize = Size(area.Width, area.Height)
 
     def control(cls, key, title, x, y, w, h=28):
         c = cls()
@@ -237,9 +241,9 @@ def dialog(owner, devices, previous):
         window.Controls.Add(c)
         return c
 
-    title = control(ui.Label, "title", "接线与保护", 24, 17, 340, 31)
+    title = control(ui.Label, "title", "测量设置", 24, 17, 340, 31)
     title.Font = Font(window.Font.FontFamily, 14, FontStyle.Bold)
-    note = control(ui.Label, "note", "仅用于当前窗口。确认设置不会启动测量。", 25, 52, 466)
+    note = control(ui.Label, "note", "本窗口各方法共用。更换接线后，请在仪器菜单更新。", 25, 52, 466)
     note.ForeColor = Color.FromArgb(78, 101, 117)
     control(ui.Label, "usb", "本机 USB", 25, 94, 126)
     usb = control(ui.ComboBox, "ports", "", 166, 89, 326)
@@ -260,8 +264,8 @@ def dialog(owner, devices, previous):
     fields = {}
     rows = [
         ("connection", "接线或负载", previous.connection if previous else ""),
-        ("low", "参比下限 / V", str(previous.min_potential) if previous else "-10"),
-        ("high", "参比上限 / V", str(previous.max_potential) if previous else "10"),
+        ("low", "电位下限 / V", str(previous.min_potential) if previous else "-10"),
+        ("high", "电位上限 / V", str(previous.max_potential) if previous else "10"),
         ("current", "|I| 截止 / mA", format(previous.max_current * 1000, ".12g") if previous else ""),
         ("tolerance", "启动偏差 / mV", str(previous.startup_tolerance * 1000) if previous else "100"),
     ]

@@ -13,6 +13,11 @@ const stageFigureText = (zh, en) =>
 function freeze(on) {
   if (typeof helpDesk !== 'undefined') helpDesk.transition()
   playing = on
+  if (typeof paintInstrument === 'function') {
+    if (on && signalInput.device) paintInstrument(usbSnapshot)
+    else if (!on) void refreshInstrument()
+  }
+  if (on) document.body.classList.remove('blankWave')
   projectMenu.check()
   for (const id of [
     'set',

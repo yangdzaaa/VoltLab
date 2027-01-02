@@ -271,7 +271,7 @@ class Api:
         if cmd in EXPORT_ROUTES:
             raise ValueError("请从桌面导出入口调用")
         if self._history_of is not None and (
-            cmd in capture.DEVICE_COMMANDS or cmd in ("instrumentInfo", "ports")
+            cmd in capture.DEVICE_COMMANDS or cmd in ("instrumentInfo", "instrumentConnection", "ports")
         ):
             raise ValueError("此窗口仅用于历史分析，请回到采集窗口操作仪器")
         device_sequence.interlock(self, cmd)

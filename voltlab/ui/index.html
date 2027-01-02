@@ -64,8 +64,8 @@
     <button id="open" title="导入数据  Ctrl+O" data-ui-title="Import data  Ctrl+O" data-ui-text="Import">导入数据</button><button id="load" data-ui-text="Open plan">打开方案</button
     ><button id="archive" data-ui-text="History">历史记录</button> <i class="divider"></i><button id="quant" data-ui-text="Quantitation">定量分析</button
     ><button id="circuits" data-ui-text="Circuits">等效电路</button><button id="cvSim" data-ui-text="CV modeling">CV 建模</button
-    ><button id="more" data-ui-text="Tools">工具</button> <span class="spacer"></span
-    ><button id="ports" title="连接与保护设置、USB 诊断" data-ui-title="Connection, limits and USB diagnostics"><em></em><span data-ui-text="Instrument">仪器</span>CHI660E</button>
+    ><button id="more" data-ui-text="Settings">设置</button> <span class="spacer"></span
+    ><button id="ports" title="连接工作站与测量设置" data-ui-title="Connect instrument and configure measurements"><em></em><span>CHI660E</span><span id="connectionLabel" aria-live="polite" data-ui-text="Connect">连接仪器</span></button>
   </header>
   <section id="projectMenu" hidden aria-label="项目" data-ui-aria-label="Project">
     <div><strong id="projectName"></strong><small id="projectSummary"></small></div>
@@ -145,7 +145,6 @@
       <form id="form">
         <div id="planIdentity">
           <h2 id="caption"></h2>
-          <button type="button" id="sampleConnection" hidden data-ui-text="USB &amp; limits">接线与保护</button>
         </div>
         <div class="line planName">
           <label for="name" data-ui-text="Experiment name">实验名称</label><input id="name" value="CV-1" />
@@ -173,6 +172,7 @@
           <strong id="plotName" data-ui-text="Programmed waveform">设定波形</strong>
           <small id="source"></small>
         </div>
+        <button type="button" id="showWave" aria-pressed="false" data-ui-text="Show set waveform">查看设定波形</button>
         <div id="viewTools" role="toolbar" aria-label="坐标范围" hidden data-ui-aria-label="Axis range">
           <button id="copyChart" aria-label="复制当前图" title="复制当前图像 · Ctrl+Shift+C" data-ui-aria-label="Copy current figure" data-ui-title="Copy current image · Ctrl+Shift+C"></button>
           <button
@@ -273,8 +273,7 @@
     </div>
     <aside id="analyze">
       <div class="bar">
-        <button class="selected" id="analysisTab" data-ui-text="Analysis">分析</button><button id="resultTab" data-ui-text="Results">结果</button
-        ><button id="paperTab" data-ui-text="Figure settings">图形设置</button>
+        <button class="selected" id="analysisTab" data-ui-text="Analysis">分析</button><button id="paperTab" hidden data-ui-text="Figure settings">图形设置</button><button id="resultTab" data-ui-text="Results">结果</button
       </div>
       <form id="styleForm" hidden>
         <h2 data-ui-text="Journal figure preset">期刊图预设</h2>

@@ -5,6 +5,16 @@ const previewLabel = (zh, en) => typeof uiLanguage === 'undefined' ? zh : uiLang
 
 const previewMethodName = (id, zh) => typeof uiLanguage === 'undefined' || !uiLanguage.methodName ? zh : uiLanguage.methodName(id, zh)
 
+function showPlanSurface() {
+  const blank = view === 'wave' && $('showWave')?.getAttribute?.('aria-pressed') !== 'true'
+  document.body.classList.toggle('blankWave', blank)
+  if (view === 'wave') {
+    text('plotName', previewMethodName(tech, methods[tech][0]) + (blank ? '' : previewLabel(' · 设定波形', ' · Set waveform')))
+    text('showWave', blank ? previewLabel('查看设定波形', 'Show set waveform') : previewLabel('收起设定波形', 'Hide set waveform'))
+  }
+  return blank
+}
+
 const styles = {}
 function switchView(v) {
   const changed = view !== v
@@ -178,6 +188,7 @@ function schedule(ms = 220, retain = false) {
   if (playing) return configureLive(ms)
   clearTimeout(timer)
   const r = ++revision
+  const blank = showPlanSurface()
   for (const id of ['xlsx', 'png', 'svg', 'pdf', 'snapshot', 'vlt', 'preferredExport']) $(id).disabled = true
   if (retain) $('plot').classList.add('pending')
   else {
@@ -185,7 +196,7 @@ function schedule(ms = 220, retain = false) {
     $('empty').hidden = false
   }
   renderChecks([])
-  text('empty', previewLabel('正在更新…', "Updating…"))
+  text('empty', blank ? '' : previewLabel('正在更新…', "Updating…"))
   text('readout', '')
   text('notes', '')
   text('shift', internalSelection() ? previewLabel('内置电阻 · 不换算 RHE', "Internal resistor · No RHE conversion") : 'RHE …')
@@ -237,8 +248,14 @@ function schedule(ms = 220, retain = false) {
               ? previewLabel('RHE 输入 · 实际 E参比 = RHE ', "RHE input · Actual E_ref = RHE ") + signed(-d.shift) + ' V'
               : previewLabel('原始参比输入 · RHE = E参比 ', "Raw reference input · RHE = E_ref ") + signed(d.shift) + ' V',
         )
-        plotNav.shown(d.geometry, [d.unit, d.axis])
-        image(d.img)
+        if (!blank) {
+          plotNav.shown(d.geometry, [d.unit, d.axis])
+          image(d.img)
+        } else {
+          $('plot').removeAttribute('src')
+          $('plot').classList.remove('pending')
+          $('empty').hidden = true
+        }
         const keys = Object.keys(d.values)
         const showRhe = keys.some(k => d.values[k][0] != null)
         text('resultTitle', keys.length

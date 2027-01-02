@@ -102,16 +102,25 @@ function method(k, values = {}, entryBasis = null) {
             segments: [1, 2],
           }
         : {}
-    if (['ftacv', 'hmv', 'be'].includes(k)) presets.sens = Array.from({ length: 12 }, (_, i) => '1e-' + (i + 1))
+    if (key === 'sens') presets.sens = Array.from({ length: 12 }, (_, i) => '1e-' + (i + 1))
     const value =
       fresh && currentEntryBasis === 'density'
         ? currentDefault(key, initial, area)
         : (values[key] ?? initial)
-    const options = presets[key]?.map((n) => [String(n), String(n)]) || choices[key]
+    const options = presets[key]
+      ? presets[key].map((n) => {
+          if (key !== 'sens') return [String(n), String(n)]
+          const exponent = n.slice(3).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])
+          return [Number(value) === Number(n) ? String(value) : n, '1 × 10⁻' + exponent]
+        })
+      : choices[key]
     const node = options ? select(planChoices(options, k, key, value)) : el('input', '')
     node.name = key
     if (presets[key] && !options.some(([v]) => v === String(value))) {
       const matching = options.find(([v]) => Number(v) === Number(value))
+      if (k === 'eis' && key === 'sens' && /[,，]/.test(value)) {
+        node.add(new Option(planLabel('分频段设置', 'By frequency band'), value))
+      } else
       node.add(new Option(matching ? String(value) : value + planLabel(' · 待核对', ' · Review required'), value))
     }
     node.value = value

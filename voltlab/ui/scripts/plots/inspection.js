@@ -565,6 +565,7 @@ function formSet(form, data) {
     if (node.name && Object.hasOwn(data, node.name)) node.value = data[node.name]
 }
 function panel(show) {
+  $('paperTab').hidden = !show
   $('styleForm').hidden = !show
   $('analysisBody').hidden = show
   $('analysisTab').classList.toggle('selected', !show)

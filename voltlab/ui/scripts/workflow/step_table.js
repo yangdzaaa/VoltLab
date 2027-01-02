@@ -311,7 +311,15 @@ function editFrequencyBands() {
     if (!check()) return
     if (tech !== 'eis' || JSON.stringify(row()) !== frozen) throw Error(t('实验参数已变动，请重新打开分频段设置', 'Reopen the band editor after changing the experiment'))
     source('ppd').value = packed(cells.map(([v]) => v), true)
-    if (manual) source('sens').value = packed(cells.map((r) => r[2]), true)
+    if (manual) {
+      const field = source('sens')
+      const gain = packed(cells.map((r) => r[2]), true)
+      if (field.tagName === 'SELECT' && !Array.from(field.options).some(o => o.value === gain)) {
+        const match = Array.from(field.options).find(o => Number(o.value) === Number(gain))
+        field.add(new Option(match?.textContent || t('分频段设置', 'By frequency band'), gain))
+      }
+      field.value = gain
+    }
     const values = cells.map(([, v]) => v)
     source('avgHigh').value = packed(values.slice(0, 3), true)
     source('avgLow').value = packed(values.slice(3, 6), Number.isInteger(Number(values[3].value)))

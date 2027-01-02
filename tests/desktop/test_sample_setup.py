@@ -266,3 +266,52 @@ def test_native_resistor_idle_only(desktop, monkeypatch, tmp_path, action):
         assert not reply["ok"] and wire.at == len(wire.events) - 1
     else:
         assert wire.at == 0 and reply["ok"] == (action == "decline")
+
+
+def test_instrument_connection_needs_real_firmware_and_clears_stale_identity(desktop, monkeypatch):
+    from voltlab.desktop.controllers import planning
+
+    opened = []
+
+    def probe(p, *, trace):
+        opened.append(p)
+        trace.update(closed=True, firmware=dict(version="22.02", revision="2022-10-11"))
+
+    monkeypatch.setattr(planning, "probe", probe)
+    request = dict(port="COM8", confirmed=True)
+    state = lambda: call(desktop, "instrumentConnection", {})
+    assert state()["ports"] == ["COM8"] and state()["verified"] is None
+    assert not desktop.call("connectInstrument", dict(request, confirmed=False))["ok"]
+    assert not desktop.call("connectInstrument", dict(request, port="COM9"))["ok"]
+    assert not opened
+    assert call(desktop, "connectInstrument", request)["verified"] == "COM8"
+    assert opened == [dict(request, firmware=True, baud=115200)]
+    assert state()["limits"] is None and state()["verified"] == "COM8"
+    setup.list_ports.comports()[0].serial_number = "changed"
+    assert state()["verified"] is None
+    monkeypatch.setattr(planning, "probe", lambda p, *, trace: trace.update(closed=True))
+    assert not desktop.call("connectInstrument", request)["ok"]
+    assert state()["verified"] is None
+    desktop._history_of = object()
+    assert not desktop.call("connectInstrument", request)["ok"]
+    assert not desktop.call("instrumentConnection", {})["ok"]
+
+
+def test_cv_full_user_span_is_independent_of_bench_registration(desktop, monkeypatch):
+    from tests.desktop.test_sample_scan import scan
+
+    row = dict(scan("cv"), basis="raw", ref={}, area="")
+    row["fields"].update(ei="0.2", el="0", eh="0.8", v="50", si="1", cl="4", qt="2", sens="1e-4")
+    assert call(desktop, "sampleConnection", {})
+    review = dict(row=row, scope="sample")
+    rejected = desktop.call("instrumentPlanReview", review)
+    assert not rejected["ok"] and "0.8" in rejected["error"] and "测量设置" in rejected["error"], rejected
+    selected = setup.profile(("COM8", "unit"), "synthetic", "-1", "1", "0.9", "20")
+    monkeypatch.setattr(setup, "prompt", lambda *_: selected)
+    assert call(desktop, "sampleConnection", {})
+    offer = call(desktop, "instrumentPlanReview", review)
+    assert float(offer["raw"]["eh"]) == 0.8 and float(offer["raw"]["el"]) == 0
+    assert float(offer["raw"]["sens"]) == 1e-4
+    state = call(desktop, "instrumentConnection", {})
+    assert state["matched"] and state["limits"]["current"] == 0.0009
+    assert state["verified"] is None and desktop._session is None

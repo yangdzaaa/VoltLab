@@ -41,6 +41,7 @@ def main(argv=None):
         type=Path,
         help="仅在指定空目录核验独立 OPJU 模板及合成导出，不接触设备或 Origin",
     )
+    parser.add_argument("--use-registered-profile", action="store_true", help="仅用于受控测试，普通测量不读取本机测试配置")
     parser.add_argument("--register-sample-profile", metavar="核准配置.json", type=Path,
                         help="本机技术人员一次性注册核准的样品配置（绝对路径）")
     parser.add_argument("--clear-sample-profile", action="store_true",
@@ -65,7 +66,7 @@ def main(argv=None):
                 print("已清除本机样品注册配置。")
             else:
                 sample_profile.register(args.register_sample_profile, args.sample_profile_sha256)
-                print("已注册本机核准样品配置；下次正常启动可选样品测量。")
+                print("已登记受控测试配置。普通测量不使用这份配置。")
         except (ValueError, OSError, RecursionError) as exc:
             parser.error("独立样品配置未就绪：" + str(exc))
         return 0
@@ -139,7 +140,10 @@ def main(argv=None):
 
     binding, profile_problem = None, None
     try:
-        binding = sample_profile.configured()
+        if args.use_registered_profile:
+            binding = sample_profile.configured()
+            if binding is None:
+                raise ValueError("未登记测试配置")
     except (ValueError, OSError, RecursionError) as exc:
         profile_problem = "已注册样品配置未就绪：" + str(exc) + "。未启用样品输出；请重新核准并注册。"
     windows = Windows(sample_binding=binding)

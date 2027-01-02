@@ -1372,7 +1372,7 @@ let sampleEntryRevision = 0
 const inHistoryAnalysis = () => document.body?.classList?.contains?.('historyAnalysis')
 function sampleUnavailable(supported) {
   return supported
-    ? instrumentLabel('请在「接线与保护」中选择 USB 端口并设置限值。', 'Choose USB and limits for this connection.')
+    ? instrumentLabel('首次测量将设置 USB 和电流上限。', 'Set the USB port and current limit on the first measurement.')
     : instrumentLabel('当前设备不支持此方法。', 'This method is unavailable for the current device.')
 }
 function showNoiseProgram(box, p) {
@@ -1397,9 +1397,8 @@ async function refreshSampleEntry() {
   const button = $('runPlanSample'), note = $('samplePlanStatus')
   if (!button || !note) return
   const revision = ++sampleEntryRevision, method = tech
-  const setup = $('sampleConnection'), sequence = $('sampleQueue')
+  const sequence = $('sampleQueue')
   if (sequence) sequence.hidden = sequence.disabled = true
-  if (setup) setup.hidden = true
   button.hidden = button.disabled = true
   note.textContent = ''
   if (inHistoryAnalysis()) return
@@ -1407,9 +1406,8 @@ async function refreshSampleEntry() {
   try {
     const state = await api('instrumentSampleStatus', { method })
     if (stale()) return
-    if (setup) setup.hidden = !state.supported
     const ready = state.supported && state.configured
-    button.hidden = button.disabled = !ready
+    button.hidden = button.disabled = !state.supported
     if (sequence) {
       sequence.hidden = !ready
       sequence.disabled = !ready || !queue.length
@@ -1417,7 +1415,7 @@ async function refreshSampleEntry() {
     note.textContent = ready
       ? ''
       : method === 'ecn' && state.supported
-        ? instrumentLabel('请在「接线与保护」中选择 ECN 专用接线。', 'Select ECN wiring in USB & limits.')
+        ? instrumentLabel('请在仪器设置中选择 ECN 专用接线。', 'Select ECN wiring in instrument settings.')
         : sampleUnavailable(state.supported)
   } catch {
     if (stale()) return
@@ -1428,17 +1426,30 @@ function assertPlanReady() {
   if (inHistoryAnalysis()) throw Error(instrumentLabel('此窗口仅用于历史分析，请回到测量窗口。', 'Use the measurement window to operate the instrument.'))
   if (playing || watching || pendingScale || view !== 'wave') throw Error(instrumentLabel('请先结束采集并回到实验设计', 'Finish acquisition and return to experiment design'))
 }
+let openingMeasurement = false
+function sameDraft(draft) {
+  return view === 'wave' && !inHistoryAnalysis() && JSON.stringify(row()) === JSON.stringify(draft)
+}
 async function plannedSampleDialog() {
+  if (openingMeasurement) return
   assertPlanReady()
-  const draft = row()
-  const state = await api('instrumentSampleStatus', { method: draft.tech })
-  if (row().tech !== draft.tech) return
-  assertPlanReady()
-  if (!state.supported || !state.configured) {
-    void refreshSampleEntry()
-    throw Error(sampleUnavailable(state.supported))
+  openingMeasurement = true
+  try {
+    const draft = JSON.parse(JSON.stringify(row()))
+    let state = await api('instrumentSampleStatus', { method: draft.tech })
+    if (!sameDraft(draft)) return
+    assertPlanReady()
+    if (state.supported && !state.configured) {
+      if (!await configureMeasurement()) return
+      state = await api('instrumentSampleStatus', { method: draft.tech })
+      if (!sameDraft(draft)) return
+      assertPlanReady()
+    }
+    if (!state.supported || !state.configured) throw Error(sampleUnavailable(state.supported))
+    await reviewPlannedInstrument(draft, 'sample')
+  } finally {
+    openingMeasurement = false
   }
-  await reviewPlannedInstrument(draft, 'sample')
 }
 
 // Independent instrument self-check using the experiment editor's parameters.
@@ -1476,7 +1487,20 @@ function currentLimitText(amps) {
 }
 
 async function reviewPlannedInstrument(draft, scope, owner = null) {
-  const reviewed = await api('instrumentPlanReview', { row: draft, scope })
+  let reviewed
+  try {
+    reviewed = await api('instrumentPlanReview', { row: draft, scope })
+  } catch (error) {
+    if (scope !== 'sample') throw error
+    if (!sameDraft(draft)) return
+    dialog(instrumentLabel('请检查测量条件', 'Check measurement settings'), [
+      el('p', error.message),
+      btn(instrumentLabel('修改参数', 'Edit parameters'), () => $('box').close()),
+      btn(instrumentLabel('测量设置…', 'Measurement settings…'), configureMeasurement),
+    ])
+    return
+  }
+  if (scope === 'sample' && !sameDraft(draft)) return
   if (owner && (!owner.isConnected || !$('box').open)) return
   if (reviewed.scope !== scope) throw Error(instrumentLabel('审核返回的接线类型不符，未启动。', 'Reviewed connection does not match the requested target; nothing started.'))
   const box = el('div', '')
@@ -1786,6 +1810,10 @@ async function reviewPlannedInstrument(draft, scope, owner = null) {
   dialog(sample ? instrumentLabel('确认测量', 'Confirm measurement') : instrumentLabel('核对实验方案并采集', 'Review and acquire plan'), [box])
   const info = await api('instrumentInfo', { target: 'local' })
   if (!box.isConnected || !$('box').open) return
+  if (sample && !sameDraft(draft)) {
+    $('box').close()
+    return
+  }
   const port = select([['', instrumentLabel('选择端口', 'Choose port')], ...info.ports.filter(p => !(info.blockedPorts || []).includes(p) && (!sample || !envelope.devicePort || p === envelope.devicePort)).map(p => [p, p])])
   if (port.options.length === 2) port.selectedIndex = 1
   const isolated = el('input', '')
@@ -1836,4 +1864,3 @@ async function reviewPlannedInstrument(draft, scope, owner = null) {
   } else box.append(line(instrumentLabel('本机端口', 'Local port'), port), confirmation, go)
   update()
 }
-

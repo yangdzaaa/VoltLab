@@ -276,16 +276,125 @@ async function recordRetentionSettings() {
   )
   dialog(toolsLabel('记录与恢复设置', "Record and recovery settings"), nodes)
 }
-function instrumentMenu() {
-  const actions = []
-  if (view === 'wave' && !$('sampleConnection').hidden) {
-    actions.push(btn(toolsLabel('接线与保护…', 'Connection and limits…'), () => {
-      $('box').close()
-      $('sampleConnection').click()
-    }))
+let usbRevision = 0, usbChecking = false, usbSnapshot = null
+function paintInstrument(data) {
+  const control = $('ports')
+  if (!control || inHistoryAnalysis()) return
+  const verified = data?.verified
+  const active = playing && signalInput.device
+  const available = data?.ports?.length
+  const label = active ? toolsLabel('采集中', 'Acquiring')
+    : usbChecking ? toolsLabel('连接中…', 'Connecting…')
+    : verified ? toolsLabel('已连接', 'Connected') + ' · ' + verified
+    : data?.locked ? toolsLabel('占用或锁定', 'Busy or locked')
+    : available ? toolsLabel('连接仪器', 'Connect')
+    : toolsLabel('未连接', 'Offline')
+  control.dataset.state = active || verified ? 'ready' : data?.locked ? 'locked' : available ? 'waiting' : 'offline'
+  control.title = label + ' · ' + toolsLabel('仪器与测量设置', 'Instrument and measurement settings')
+  text('connectionLabel', label)
+}
+async function refreshInstrument() {
+  if (playing || inHistoryAnalysis() || usbChecking) return usbSnapshot
+  const revision = ++usbRevision
+  try {
+    const data = await api('instrumentConnection', {})
+    if (revision !== usbRevision) return usbSnapshot
+    usbSnapshot = data
+  } catch {
+    if (revision !== usbRevision) return usbSnapshot
+    usbSnapshot = null
   }
-  actions.push(btn(toolsLabel('USB 连接诊断…', 'USB diagnostics…'), ports))
-  dialog(toolsLabel('仪器 · CHI660E', 'Instrument · CHI660E'), actions)
+  paintInstrument(usbSnapshot)
+  return usbSnapshot
+}
+async function configureMeasurement() {
+  if (inHistoryAnalysis() || playing || watching || pendingScale) return false
+  if ($('box').open) $('box').close()
+  let result
+  try {
+    result = await api('sampleConnection', {})
+  } catch (error) {
+    dialog(toolsLabel('测量设置', 'Measurement settings'), [
+      el('p', error.message),
+      btn(toolsLabel('查看仪器连接', 'Check connection'), instrumentMenu)
+    ])
+    return false
+  }
+  if (result) {
+    await refreshSampleEntry()
+    await refreshInstrument()
+    status(toolsLabel('本窗口的测量设置已更新。', 'Measurement settings updated for this window.'))
+  }
+  return result
+}
+async function instrumentMenu() {
+  if (inHistoryAnalysis() || playing || usbChecking) return
+  const group = el('div', '')
+  group.className = 'instrumentStatus'
+  group.append(el('p', toolsLabel('正在查找 USB 设备…', 'Looking for USB devices…')))
+  dialog(toolsLabel('仪器 · CHI660E', 'Instrument · CHI660E'), [group])
+  const data = await refreshInstrument()
+  if (!group.isConnected || !$('box').open) return
+  const note = el('p', '')
+  note.setAttribute('role','status')
+  group.replaceChildren(note)
+  const portsHere = data?.ports || []
+  const settings = btn(toolsLabel('测量设置…', 'Measurement settings…'), configureMeasurement)
+  settings.id = 'sampleConnection'
+  const actions = el('div', '')
+  actions.className = 'instrumentActions'
+  const advanced = btn(toolsLabel('USB 诊断…', 'USB diagnostics…'), ports)
+  const scan = btn(toolsLabel('刷新', 'Refresh'), instrumentMenu)
+  actions.append(settings, scan, advanced)
+  if (!portsHere.length) {
+    note.textContent = data?.locked
+      ? toolsLabel('端口被占用或上次退出未确认。请查看 USB 诊断。', 'Port busy or previous exit unconfirmed. Check USB diagnostics.')
+      : toolsLabel('未找到工作站。请检查电源与 USB 线，然后刷新。', 'No instrument found. Check power and USB, then refresh.')
+    settings.disabled = true
+  } else {
+    const port = select(portsHere.map(p => [p, p]))
+    if (data.verified || data.matched) port.value = data.verified || data.port
+    else if (portsHere.length > 1) port.selectedIndex = -1
+    const connect = btn('', async () => {
+      if (!port.value || usbChecking) return
+      ++usbRevision
+      usbChecking = true
+      usbSnapshot = null
+      paintInstrument(null)
+      note.textContent = toolsLabel('正在读取固件…', 'Reading firmware…')
+      for (const button of [connect, port, settings, scan, advanced]) button.disabled = true
+      try {
+        usbSnapshot = await api('connectInstrument', {port: port.value, confirmed: true})
+      } catch (error) {
+        note.textContent = toolsLabel('连接未成功。', 'Connection failed. ') + error.message
+      } finally {
+        usbChecking = false
+        paintInstrument(usbSnapshot)
+        for (const button of [connect, port, settings, scan, advanced]) button.disabled = false
+        if (usbSnapshot) showConnection()
+      }
+    })
+    connect.className = 'primary'
+    connect.id = 'connectInstrument'
+    const showConnection = () => {
+      const ready = port.value && usbSnapshot?.verified === port.value
+      note.textContent = ready
+        ? toolsLabel('已连接 · 固件 22.02。测量时将重新核对设备。', 'Connected · firmware 22.02. Identity is checked again before measurement.')
+        : toolsLabel('发现 USB 设备。请确认仪器空闲，点击连接读取固件。', 'USB detected. Confirm the instrument is idle and connect to read firmware.')
+      connect.disabled = !port.value
+      connect.textContent = ready ? toolsLabel('重新连接', 'Reconnect') : toolsLabel('连接仪器', 'Connect instrument')
+    }
+    port.onchange = showConnection
+    showConnection()
+    group.append(line(toolsLabel('本机 USB', 'Local USB'), port), connect)
+  }
+  const limits = data?.limits
+  if (limits) {
+    group.append(el('p', data.port + ' · ' + limits.connection + ' · ' + limits.low + ' – ' +
+      limits.high + toolsLabel(' V（参比） · |I| ≤ ', ' V vs. ref. · |I| ≤ ') + currentLimitText(limits.current)))
+    if (!data.matched) group.append(el('p', toolsLabel('接线设置对应的设备不可用，请重新选择。', 'Configured device not found. Select the instrument again.')))
+  }
+  group.append(actions)
 }
 
 function tools() {
@@ -294,7 +403,7 @@ function tools() {
   exchange.title = uiLanguage.label(
     '单选一条原始记录。支持完整原厂双列及已结束的 VoltLab 样品 USB 主电流双列，其他 CV 和限定 IMP 需配套模板。',
     'Select one original trace. Eligible CHI and finished or stopped VoltLab sample USB records export the primary current directly. Other CV and supported IMP require a matching template.')
-  dialog(uiLanguage.label('工作台设置', 'Workbench settings'), [
+  dialog(uiLanguage.label('设置', 'Settings'), [
     btn('界面语言 / Navigation language…', uiLanguage.settings),
     btn(uiLanguage.label('记录与恢复设置…', 'Record and recovery settings…'), recordRetentionSettings),
     btn(uiLanguage.label('默认导出格式…', 'Default export formats…'), exportPreferenceSettings),

@@ -477,7 +477,7 @@ def main(
         nonlocal ev
         ev, until, click = controls(api._window, timeout=18)
         until(
-            "document.querySelector('#methods [data-method-key]') && document.getElementById('plot').naturalWidth>0",
+            "document.querySelector('#methods [data-method-key]') && !document.getElementById('runPlanSample').disabled && !document.getElementById('plot').hasAttribute('src')",
             "加载",
         )
 
@@ -498,6 +498,13 @@ def main(
                 expr + " && !" + expr + ".disabled && " + expr + ".getClientRects().length",
                 "可编辑 " + selector,
             )
+            if selector == "#field_sens":
+                match = ev(
+                    "Array.from(document.querySelector('#field_sens').options)"
+                    f".find(o => Number(o.value) === Number({json.dumps(val)}))?.value"
+                )
+                assert match, (selector, val)
+                val = match
             ev(
                 "(()=>{let e="
                 + expr
@@ -547,7 +554,7 @@ def main(
 
         click('#methods [data-method-key="it"]')
         until(
-            "document.querySelector('#methods .selected').dataset.methodKey==='it' && document.querySelector('#field_duration') && !document.querySelector('#sampleConnection').hidden",
+            "document.querySelector('#methods .selected').dataset.methodKey==='it' && document.querySelector('#field_duration') && !document.querySelector('#runPlanSample').disabled",
             "设备入口",
         )
         time.sleep(0.55)
@@ -647,7 +654,7 @@ def main(
                     if steps
                     else "$('field_el')"
                 )
-                + " && !$('sampleConnection').hidden",
+                + " && !$('runPlanSample').disabled",
                 "测量参数",
             )
             for k, v in (step_row if steps else open_row)["fields"].items():
@@ -675,7 +682,7 @@ def main(
             else:
                 click('#methods [data-method-key="eis"]')
             field = "freq" if fixed_fft else "ppd"
-            until(f"$('field_{field}') && !$('sampleConnection').hidden", "样品阻抗输入")
+            until(f"$('field_{field}') && !$('runPlanSample').disabled", "样品阻抗输入")
             if impedance_bias:
                 # Refresh the options through the language settings, then verify
                 # the receiver-specific label and the selected value both survive.
@@ -775,6 +782,8 @@ def main(
         time.sleep(0.6)
         click("#enqueue")
         until("queue.length===1", "加入序列")
+        click("#ports")
+        until("$('box').open && $('sampleConnection') && !$('sampleConnection').disabled", "仪器菜单")
         click("#sampleConnection")
         for i in range(50):
             if daily:

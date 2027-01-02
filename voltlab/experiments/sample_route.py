@@ -501,9 +501,16 @@ def checked(binding, row, program):
         else:
             potentials.extend((low, high, low + delta, high + delta))
     if not all(limit["minPotentialV"] - 1e-12 <= v <= limit["maxPotentialV"] + 1e-12 for v in potentials):
-        raise ValueError("样品设定电位超出独立核准范围")
+        raise ValueError(
+            f"本次电位 {min(potentials):.6g} 至 {max(potentials):.6g} V（相对参比）"
+            f"超出当前保护范围 {limit['minPotentialV']:g} 至 {limit['maxPotentialV']:g} V。"
+            "请检查输入标度，或在「仪器 → 测量设置」中核对实际接线与电位上下限。"
+        )
     if not program["automatic"] and limit["maxCurrentA"] > float(raw["sens"]) * 9.8:
-        raise ValueError("所选量程不能验证该电流限值")
+        raise ValueError(
+            f"所选量程不能验证该电流限值。当前档最多能核对 {float(raw['sens']) * 9800:g} mA，"
+            f"电流上限为 {limit['maxCurrentA'] * 1000:g} mA。请按预计电流选择合适的灵敏度档位。"
+        )
     return limit
 
 

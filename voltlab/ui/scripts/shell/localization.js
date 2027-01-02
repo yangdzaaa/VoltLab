@@ -15,7 +15,7 @@ const uiLanguage = (() => {
     quant: ['定量分析', 'Quantitation'],
     circuits: ['等效电路', 'Circuits'],
     cvSim: ['CV 模拟', 'CV simulation'],
-    more: ['工具', 'Tools'],
+    more: ['设置', 'Settings'],
     projectNew: ['新建项目', 'New project'],
     projectOpen: ['打开文件…', 'Open file…'],
     projectSave: ['项目另存为…', 'Save project as…'],
@@ -170,6 +170,7 @@ const uiLanguage = (() => {
         if (methods[key]) b.title = methodName(key, methods[key][0])
       }
     }
+    if (typeof paintInstrument === 'function') paintInstrument(usbSnapshot)
     if (typeof refreshPlanningLabels === 'function') refreshPlanningLabels()
     if (typeof refreshAnalysisLanguage === 'function') refreshAnalysisLanguage()
     if (typeof localizeFileLibrary === 'function') localizeFileLibrary()
@@ -207,7 +208,7 @@ const uiLanguage = (() => {
       current = saved.language
       apply()
       if (typeof refreshSampleEntry === 'function' && view === 'wave' && !playing && !watching) {
-        text('plotName', methodName(tech, methods[tech][0]) + label(' · 设定波形', ' · Set waveform'))
+        if (typeof showPlanSurface === 'function') showPlanSurface()
         void refreshSampleEntry()
         schedule(0)
       }

@@ -107,7 +107,7 @@ def host(monkeypatch, tmp_path):
     return registry, apis, callbacks, calls
 
 
-def test_register_then_normal_double_click_and_explicit_sample_start(host, monkeypatch, tmp_path):
+def test_normal_launch_ignores_test_registration_and_explicit_profile_can_start(host, monkeypatch, tmp_path):
     registry, apis, callbacks, launches = host
     # A nearby file, even a valid schema, is not trusted automatically.
     profile = tmp_path / "sample.json"
@@ -152,8 +152,11 @@ def test_register_then_normal_double_click_and_explicit_sample_start(host, monke
         assert status["points"] == 12
         assert sessions.load(api._session.path)[2] == "complete"
 
-    callbacks.append(measure)
+    callbacks.append(assert_no_sample)
     assert main([]) == 0 and len(launches) == 2
+    assert registry.value and replay.wire.at == 0
+    callbacks.append(measure)
+    assert main(["--use-registered-profile"]) == 0 and len(launches) == 3
     assert main(["--clear-sample-profile"]) == 0 and registry.value is None
     callbacks.append(assert_no_sample)
     assert main([]) == 0
@@ -203,8 +206,10 @@ def test_damaged_saved_registration_leaves_desktop_offline(host):
         issue = call(api, "projectBoot")
         assert "样品配置未就绪" in issue["problem"]
 
-    callbacks.append(offline)
+    callbacks.append(assert_no_sample)
     assert main([]) == 0
+    callbacks.append(offline)
+    assert main(["--use-registered-profile"]) == 0
 
 
 @pytest.mark.parametrize("devices", [

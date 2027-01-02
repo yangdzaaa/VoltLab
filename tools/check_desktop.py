@@ -47,9 +47,13 @@ def exercise(host, api, inbox):
 
     evaluate, until, click = controls(api._window)
     loaded = "$('plot').naturalWidth > 0 && !$('plot').classList.contains('pending')"
-    until(loaded + " && view === 'wave'", "实验设计")
+    until("view === 'wave' && $('field_sens') && !$('plot').hasAttribute('src')", "空白实验设计")
+    click("#showWave")
+    until(loaded + " && view === 'wave'", "查看设定波形")
     check_confirmed_conditions(host, api, controls, loaded)
     click("#ports")
+    until("$('body').textContent.includes('USB 诊断')", "仪器菜单")
+    evaluate("[...$('body').querySelectorAll('button')].find(b=>b.textContent.includes('USB 诊断')).click(); true")
     until("$('body').textContent.includes('读取固件版本')", "固件信息入口")
     evaluate("""
         const fields=$('body').querySelectorAll('select')
@@ -136,7 +140,9 @@ def exercise(host, api, inbox):
     until(f"{speed}?.cells[1].textContent==='100'", "更换对照列")
     evaluate("$('box').close(); true")
     until(six_peaks + " && checked().join()==='0,1,2'", "返回原曲线")
-    click("#paperTab")
+    click("#more")
+    until("$('body').textContent.includes('图形与坐标轴')", "设置菜单")
+    evaluate("[...$('body').querySelectorAll('button')].find(b=>b.textContent.includes('图形与坐标轴')).click(); true")
     click("#noteManager")
     click("#noteDirect")
     evaluate("$('noteText').value='CV test'; true")

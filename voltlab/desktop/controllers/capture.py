@@ -34,6 +34,7 @@ DEVICE_COMMANDS = {
     "instrumentSensitivity",
     "instrumentCalibration",
     "probe",
+    "connectInstrument",
 }
 
 # A sequence keeps ownership between its individual records (including a
@@ -56,6 +57,7 @@ def check_sequence(api, command):
         "instrumentPlanStart",
         "deviceQueueAdvance",
         "probe",
+        "connectInstrument",
         "instrumentCalibration",
     }:
         profile = getattr(getattr(api._capture, "sample_binding", None), "profile", None)
@@ -106,6 +108,7 @@ class Workspace:
         self.sequence_slot = None  # trusted host callback, never provided by a JS payload
         self.station = None
         self.session_binding = None
+        self.verified_usb = None
         self.configuring = False
         self.sample_binding = None  # host-only; never populated by a browser payload
         self.plan_offer = None

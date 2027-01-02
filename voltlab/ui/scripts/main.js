@@ -24,10 +24,10 @@ async function init() {
     assertPlanReady()
     return deviceQueue.open(null, true)
   })
-  bind('sampleConnection', async () => {
-    assertPlanReady()
-    const result = await api('sampleConnection', {})
-    if (result) await refreshSampleEntry()
+  bind('showWave', () => {
+    const button = $('showWave')
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'))
+    schedule(0)
   })
   bind('trySignal', () => signalInput.open(code(tech)))
   bind('more', tools)
@@ -104,6 +104,13 @@ async function init() {
   method('cv')
   table([], [])
   await projectMenu.start()
+  if (!inHistoryAnalysis()) {
+    void refreshInstrument()
+    window.addEventListener('focus', () => void refreshInstrument())
+    setInterval(() => {
+      if (!document.hidden && !playing && !$('box').open) void refreshInstrument()
+    }, 6000)
+  }
   setInterval(() => guard(tick), 1800)
 }
 window.addEventListener('pywebviewready', () => guard(init))

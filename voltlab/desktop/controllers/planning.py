@@ -40,6 +40,65 @@ def probe_port(_api, _cmd, p):
     return dict(summary=summary, port=p["port"], baud=p["baud"], **trace)
 
 
+def connection_state(api, _cmd, p):
+    """Enumerate USB only. A COM name alone is never a successful handshake."""
+    from voltlab.desktop.sample_setup import devices
+
+    if p not in (None, {}):
+        raise ValueError("连接状态无需参数")
+    work = api._capture
+    available = devices()
+    locked = devices(blocked=True) if not available else []
+    binding = getattr(work.sample_binding, "profile", None)
+    configured = (binding.port, binding.usb_serial) if binding else None
+    if work.verified_usb not in available:
+        work.verified_usb = None
+    verified = work.verified_usb
+    return dict(
+        ports=[port for port, _ in available],
+        locked=bool(locked),
+        verified=verified[0] if verified else None,
+        port=binding.port if binding else None,
+        matched=configured in available,
+        limits=(
+            dict(
+                low=binding.min_potential,
+                high=binding.max_potential,
+                current=binding.max_current,
+                connection=binding.connection,
+            )
+            if binding else None
+        ),
+    )
+
+
+def connect_instrument(api, _cmd, p):
+    from voltlab.desktop.controllers import capture
+    from voltlab.desktop.sample_setup import devices
+
+    capture._idle(api)
+    if type(p) is not dict or set(p) != {"port", "confirmed"} or p["confirmed"] is not True:
+        raise ValueError("请选择空闲的工作站端口")
+    work = api._capture
+    work.verified_usb = None
+    candidates_here = [item for item in devices() if item[0] == p["port"]]
+    if len(candidates_here) != 1:
+        raise ValueError("USB 端口不可用或设备被占用，请重新连接")
+    identity = candidates_here[0]
+    trace = {}
+    probe(dict(port=identity[0], confirmed=True, baud=115200, firmware=True), trace=trace)
+    firmware = trace.get("firmware") or {}
+    if (
+        trace.get("closed") is not True
+        or firmware.get("version") != "22.02"
+        or firmware.get("revision") != "2022-10-11"
+        or identity not in devices()
+    ):
+        raise ValueError("工作站固件或 USB 身份未核实，请检查设备与端口")
+    work.verified_usb = identity
+    return connection_state(api, _cmd, {})
+
+
 def preview_wave(_api, _cmd, p):
     from voltlab.experiments.sample_preparation import SUPPORTED, prepare_sample_summary
 
@@ -124,6 +183,8 @@ COMMANDS = {
     "rebaseCurrent": change_current_basis,
     "ports": ports,
     "probe": probe_port,
+    "instrumentConnection": connection_state,
+    "connectInstrument": connect_instrument,
     "wave": preview_wave,
     "reference": calculate_reference,
     "planReference": plan_reference,
